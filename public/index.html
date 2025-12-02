@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="p-4">
+  <h1 class="text-2xl font-bold">Admin Dashboard</h1>
+  <h2 class="text-xl mt-4">Physiotherapists</h2>
+  <div id="physio-list"></div>
+  <h2 class="text-xl mt-4">Bookings</h2>
+  <div id="booking-list"></div>
+  <script>
+    fetch('/api/admin/physiotherapists')
+      .then(res => res.json())
+      .then(data => {
+        const physioList = document.getElementById('physio-list');
+        data.forEach(physio => {
+          const div = document.createElement('div');
+          div.innerHTML = `
+            <p>Name: ${physio.fullName}, Status: ${physio.status}</p>
+            <button onclick="verifyPhysio('${physio.phoneNumber}', 'verified')" class="bg-green-500 text-white p-2">Approve</button>
+            <button onclick="verifyPhysio('${physio.phoneNumber}', 'rejected')" class="bg-red-500 text-white p-2">Reject</button>
+          `;
+          physioList.appendChild(div);
+        });
+      });
+
+    fetch('/api/admin/bookings')
+      .then(res => res.json())
+      .then(data => {
+        const bookingList = document.getElementById('booking-list');
+        data.forEach(booking => {
+          const div = document.createElement('div');
+          div.innerHTML = `
+            <p>Patient: ${booking.patientPhone}, Physio: ${booking.physioPhone}, Date: ${booking.date}, Status: ${booking.status}</p>
+          `;
+          bookingList.appendChild(div);
+        });
+      });
+
+    function verifyPhysio(phoneNumber, status) {
+      fetch('/api/admin/verify-physio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber, status })
+      }).then(() => location.reload());
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhysioPhy Payment</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #6E5FBD, #B388EB, #E0AFFF);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            color: #6E5FBD;
+            margin-bottom: 20px;
+        }
+        .amount {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            margin: 20px 0;
+        }
+        .description {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        .pay-button {
+            background: linear-gradient(135deg, #6E5FBD, #B388EB);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 18px;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+        .pay-button:hover {
+            opacity: 0.9;
+        }
+        .cancel-button {
+            background: #999;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            width: 100%;
+        }
+        .loading {
+            display: none;
+            color: #6E5FBD;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">PhysioPhy</div>
+        <div class="amount" id="amount">₹0</div>
+        <div class="description">Appointment Booking Payment</div>
+        <div class="loading" id="loading">Processing payment...</div>
+        <button class="pay-button" id="payButton" onclick="payNow()">Pay Now</button>
+        <button class="cancel-button" onclick="cancelPayment()">Cancel</button>
+    </div>
+
+    <script>
+        // Get URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        // Accept both legacy and canonical query param names for robustness
+        const orderId = urlParams.get('order_id') || urlParams.get('orderId');
+        const amount = urlParams.get('amount') || urlParams.get('amountInPaise');
+        const keyId = urlParams.get('key_id') || urlParams.get('key');
+        const receipt = urlParams.get('receipt') || urlParams.get('receiptId');
+        const customerName = urlParams.get('customer_name') || urlParams.get('customerName') || '';
+        const customerEmail = urlParams.get('customer_email') || urlParams.get('customerEmail') || '';
+        const customerPhone = urlParams.get('customer_phone') || urlParams.get('customerPhone') || '';
+        const bookingRaw = urlParams.get('booking_data') || urlParams.get('booking') || '';
+        const bookingData = bookingRaw ? JSON.parse(decodeURIComponent(bookingRaw)) : null;
+
+        // Display amount
+        if (amount) {
+            document.getElementById('amount').textContent = `₹${(amount / 100).toFixed(2)}`;
+        }
+
+        function payNow() {
+            if (!orderId || !amount || !keyId) {
+                alert('Payment parameters missing. Please try again.');
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('payButton').style.display = 'none';
+
+            const options = {
+                key: keyId,
+                amount: amount,
+                currency: 'INR',
+                name: 'PhysioPhy',
+                description: 'Appointment Booking',
+                order_id: orderId,
+                handler: function (response) {
+                    // Payment success
+                    console.log('Payment successful:', response);
+                    document.getElementById('loading').style.display = 'block';
+                    document.getElementById('payButton').style.display = 'none';
+                    
+                    // Send payment verification to backend
+                    fetch('/api/verify-payment', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_signature: response.razorpay_signature,
+                            receipt: receipt,
+                            bookingData: bookingData
+                        })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            // Redirect to app with success
+                            window.location.href = `physiophy://payment-success?payment_id=${response.razorpay_payment_id}&order_id=${response.razorpay_order_id}&receipt=${receipt}&booking_id=${data.bookingId}`;
+                        } else {
+                            alert('Payment verification failed: ' + data.error);
+                            document.getElementById('loading').style.display = 'none';
+                            document.getElementById('payButton').style.display = 'block';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error verifying payment:', error);
+                        alert('Payment verification failed. Please contact support.');
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('payButton').style.display = 'block';
+                    });
+                },
+                prefill: {
+                    name: customerName,
+                    email: customerEmail,
+                    contact: customerPhone
+                },
+                theme: {
+                    color: '#6E5FBD'
+                },
+                modal: {
+                    ondismiss: function() {
+                        // Payment cancelled
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('payButton').style.display = 'block';
+                    }
+                }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.open();
+        }
+
+        function cancelPayment() {
+            window.location.href = `physiophy://payment-cancel?receipt=${receipt}`;
+        }
+
+        // Auto-trigger payment if all parameters are present
+        if (orderId && amount && keyId) {
+            // Small delay to ensure page is loaded
+            setTimeout(() => {
+                payNow();
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
